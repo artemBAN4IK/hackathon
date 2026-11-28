@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <meta name="description" content="SurgutBus — аналитика городского транспорта Сургута.">
+    <meta name="theme-color" content="#090d11">
+
+    <script>
+        try {
+            const savedTheme = localStorage.getItem("theme");
+            document.documentElement.setAttribute(
+                "data-theme",
+                savedTheme === "dark" ? "dark" : "light"
+            );
+        } catch (error) {
+            document.documentElement.setAttribute("data-theme", "light");
+        }
+    </script>
+
+    <title>SurgutBus — аналитика транспорта</title>
+
+    <link rel="stylesheet"
+          href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css">
+
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+    <div class="shell">
+
+        <!-- Боковая панель -->
+        <aside class="sidebar">
+            <a class="brand" href="#overview">
+                <b class="logo">▣</b>
+                <span>
+                    <strong>SurgutBus</strong>
+                    <small>АНАЛИТИКА ТРАНСПОРТА</small>
+                </span>
+            </a>
+
+            <nav>
+                <a href="#overview" class="active">⌂　Главная</a>
+                <a href="#routes">↗　Маршруты</a>
+                <a href="#stops">◎　Остановки</a>
+                <a href="#analytics">⌁　Аналитика</a>
+            </nav>
+
+            <div class="sidebottom">
+                <button type="button"
+                        class="theme-toggle"
+                        id="themeToggle"
+                        aria-label="Переключить тему">
+
+                    <svg class="i-moon"
+                         viewBox="0 0 24 24"
+                         fill="currentColor">
+                        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>
+                    </svg>
+
+                    <svg class="i-sun"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2.2"
+                         stroke-linecap="round">
+                        <circle cx="12" cy="12" r="4.2" fill="currentColor"/>
+                        <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>
+                    </svg>
+
+                    <span class="tgl-label" id="themeLabel">
+                        Тёмная тема
+                    </span>
+                </button>
+
+                <span>🟢 Система работает</span>
+                <b>⌖ Сургут</b>
+                <small>Демонстрационный режим</small>
+            </div>
+        </aside>
+
+        <!-- Основное содержимое -->
+        <main>
+
+            <!-- Верхняя панель -->
+            <header class="topbar">
+                <label class="search">
+                    <span>⌕</span>
+                    <input
+                        id="searchInput"
+                        type="search"
+                        placeholder="Поиск по маршруту или остановке..."
+                        aria-label="Поиск по маршруту или остановке">
+                </label>
+
+                <div class="topright">
+                    <span class="pill" id="currentDate"></span>
+                    <span class="pill online">● Онлайн</span>
+                    <span class="avatar">SB</span>
+                </div>
+            </header>
+
+            <!-- Главная страница -->
+            <section class="hero page" data-page="overview">
+
+                <div class="hero-copy">
+                    <small class="eyebrow">
+                        ● МОНИТОРИНГ ГОРОДСКОГО ТРАНСПОРТА
+                    </small>
+
+                    <h1>
+                        Автобусы Сургута<br>
+                
+                    </h1>
+
+                    <h2>
+                        расписание<br>
+                    </h2>
+                    <h3>
+                        маршруты<br>
+                    </h3>
+
+                    <p>
+                        Следите за маршрутами, анализируйте отклонения<br>
+                        и оценивайте соблюдение расписания.
+                    </p>
+
+                    <a class="cta" href="#mapSection">
+                        ↗ Открыть карту
+                    </a>
+                </div>
+
+                <div class="hero-cards">
+                    <article>
+                        <i>▣</i>
+                        <b id="heroBuses">4</b>
+                        <small>Активных автобуса</small>
+                    </article>
+
+                    <article>
+                        <i class="purple">◷</i>
+                        <b id="heroDelay">±6.8 мин</b>
+                        <small>Среднее отклонение</small>
+                    </article>
+
+                    <article>
+                        <i>✓</i>
+                        <b id="heroPunctuality">91%</b>
+                        <small>Соблюдение расписания</small>
+                    </article>
+                </div>
+            </section>
+
+            <!-- Карта и уведомления -->
+            <section class="mapgrid page"
+                     data-page="overview stops"
+                     id="mapSection">
+
+                <article class="panel map-panel">
+                    <div class="heading">
+                        <div>
+                            <small>LIVE MAP</small>
+                            <h2>Карта маршрутов</h2>
+                        </div>
+
+                        <span class="legend">
+                            🟢 В пути　 🔴 Задержка
+                        </span>
+                    </div>
+
+                    <div id="map"></div>
+
+                    <small class="hint">
+                        Координаты и движение автобусов в демонстрационном режиме
+                    </small>
+                </article>
+
+                <article class="panel alerts">
+                    <div class="heading">
+                        <div>
+                            <small>ТРЕБУЮТ ВНИМАНИЯ</small>
+                            <h2>Актуальные отклонения</h2>
+                        </div>
+
+                        <b class="count" id="alertCount">2</b>
+                    </div>
+
+                    <div id="alertsList"></div>
+
+                    <a class="more" href="#routes">
+                        Все маршруты　→
+                    </a>
+                </article>
+            </section>
+
+            <!-- Статистика -->
+            <section class="stats page" data-page="overview">
+
+                <article class="panel">
+                    <small>АКТИВНЫЕ АВТОБУСЫ</small>
+                    <b id="activeBuses">4</b>
+                    <span>На линии сейчас</span>
+                </article>
+
+                <article class="panel">
+                    <small>СРЕДНЯЯ ЗАДЕРЖКА</small>
+                    <b>
+                        <span id="averageDelay">6.8</span>
+                        <sup>мин</sup>
+                    </b>
+                    <span>По отслеживаемым маршрутам</span>
+                </article>
+
+                <article class="panel">
+                    <small>ПУНКТУАЛЬНОСТЬ</small>
+                    <b>
+                        <span id="punctuality">91</span>
+                        <sup>%</sup>
+                    </b>
+                    <span>Среднее значение</span>
+                </article>
+
+                <article class="panel">
+                    <small>МАРШРУТЫ С ЗАДЕРЖКОЙ</small>
+                    <b id="delayedRoutes">2</b>
+                    <span>Отклонение от 5 минут</span>
+                </article>
+
+            </section>
+
+            <!-- Аналитика -->
+            <section class="analytics two page"
+                     data-page="analytics" id="analytics">
+
+                <article class="panel">
+                    <div class="heading">
+                        <div>
+                            <small>РЕЙТИНГ</small>
+                            <h2>Пунктуальность маршрутов</h2>
+                        </div>
+                    </div>
+
+                    <div id="routesList"></div>
+                </article>
+
+                <article class="panel">
+                    <div class="heading">
+                        <div>
+                            <small>АНАЛИТИКА</small>
+                            <h2>Динамика задержек</h2>
+                        </div>
+
+                        <div class="switch">
+                            <button type="button" class="selected">День</button>
+                            <button type="button">Неделя</button>
+                            <button type="button">Месяц</button>
+                        </div>
+                    </div>
+
+                    <b class="peak" id="chartPeak">12 мин</b>
+
+                    <small class="muted">
+                        Максимальная задержка за период
+                    </small>
+
+                    <div class="chart" id="delayChart"></div>
+                </article>
+            </section>
+
+            <!-- Остановки -->
+            <section data-page="stops" id="stops" class="stopsgrid"><article class="panel" id="stopHeatmap"><div class="heading"><div><small>ГЕОАНАЛИТИКА</small><h2>Проблемные остановки</h2></div><b class="green">▦</b></div><div id="heatmapList"></div><div class="heatlegend">🟢 Низкая　🟠 Средняя　🔴 Высокая</div></article>
+<article class="panel tablepanel" id="stopsPanel"><div class="heading"><h2 id="stopsTitle">Все остановки</h2><a id="chooseRoute" class="more" href="#routes" hidden>Выбрать маршрут →</a></div>
+<div class="tablewrap"><table><thead><tr><th>Остановка</th><th>Маршрут</th><th id="stopDetailHeading">Задержка</th></tr></thead><tbody id="stopsTable"></tbody></table></div></article></section>
+<section class="panel" id="liveAnalytics" data-page="analytics" hidden><h2>Аналитика</h2><p>Статистика задержек и пунктуальности доступна в демонстрационном режиме.</p></section>
+
+            <!-- Маршруты -->
+            <section class="panel tablepanel page"
+                     data-page="routes" id="routes">
+
+                <div class="heading">
+                    <div>
+                        <small>МОНИТОРИНГ</small>
+                        <h2>Состояние маршрутов</h2>
+                    </div>
+
+                    <button type="button"
+                            id="exportBtn"
+                            class="export">
+                        ↓ Экспорт CSV
+                    </button>
+                </div>
+
+                <div class="tablewrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Маршрут</th>
+                                <th>Задержка</th>
+                                <th>Пунктуальность</th>
+                                <th>Статус</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="routeTable"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Подвал -->
+            <footer>
+                © 2026 SurgutBus · Учебный демонстрационный проект
+
+                <span>
+                    Данные условные, не являются оперативной информацией перевозчиков
+                </span>
+            </footer>
+
+        </main>
+    </div>
+
+    <!-- Подключение библиотеки карты -->
+    <script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+
+    <!-- Основной JavaScript -->
+    <script src="map.js"></script><script src="live.js"></script><script src="app.js"></script>
+
+</body>
+</html>
