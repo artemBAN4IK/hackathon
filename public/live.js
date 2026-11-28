@@ -12,9 +12,11 @@ async function loadLive() {
     $("stopDetailHeading").textContent = "Прогноз";
     $("exportBtn").hidden = true;
     $("searchInput").placeholder = "Номер маршрута или конечная остановка";
-    document.querySelectorAll("#routes th").forEach((cell, index) => {
-        cell.textContent = ["Маршрут", "Откуда", "Куда", "Перевозчик"][index];
+    const routeHeaders = document.querySelectorAll("#routes th");
+    ["Маршрут", "Откуда", "Куда"].forEach((label, index) => {
+        routeHeaders[index].textContent = label;
     });
+    routeHeaders[3].remove();
 
     const hint = document.querySelector(".map-panel .hint");
     hint.setAttribute("role", "status");
@@ -246,7 +248,7 @@ async function loadLive() {
                 selectRoute(route);
             };
             row.insertCell().append(button);
-            for (const value of [route.fromStation, route.toStation, route.companyName]) {
+            for (const value of [route.fromStation, route.toStation]) {
                 row.insertCell().textContent = value || "—";
             }
             return row;

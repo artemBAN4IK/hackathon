@@ -276,14 +276,42 @@
     <h2>Тепловые карты</h2>
     <label for="heatRoutes">Маршруты (до трёх)</label>
     <select id="heatRoutes" multiple size="4"></select>
+    <div class="heat-filters" aria-label="Фильтры аналитики">
+        <label>Период<select id="heatPeriod"><option value="day">Сегодня</option><option value="month">Месяц</option></select></label>
+        <label id="heatMonthField" hidden>Месяц<input type="month" id="heatMonth"></label>
+        <label>Дни<select id="heatDays"><option value="all">Все дни</option><option value="weekdays">Будни</option><option value="weekends">Выходные</option></select></label>
+        <label>Остановка<select id="heatStop"><option value="">Все остановки</option></select></label>
+        <label>С часа<select id="heatFrom"></select></label>
+        <label>По час<select id="heatTo"></select></label>
+        <label>Показатель<select id="heatMode"><option value="punctuality">Опоздания</option><option value="intervals">Интервалы</option></select></label>
+    </div>
     <p id="heatStatus" role="status">Загрузка маршрутов…</p>
-    <p>Цвет показывает наибольшее опоздание за час. «~» означает прогноз. Фактическое прибытие определяется по GPS. Допуск для прибытия вовремя — одна минута.</p>
-    <h3>Сутки × остановки</h3>
+    <p>Цвет показывает наибольшее опоздание среди фактических прибытий за час. Если прибытий нет, ячейка показывает прогноз «~» или опубликованное время «План». Допуск для прибытия вовремя — одна минута.</p>
+    <p id="heatLegend"></p>
+    <h3 id="heatStopsTitle">Сутки × остановки</h3>
     <div class="heat-scroll" tabindex="0" aria-label="Сутки по остановкам"><table id="stopHeatMatrix"></table></div>
-    <h3>Сутки × маршруты</h3>
+    <h3 id="heatRoutesTitle">Сутки × маршруты</h3>
     <div class="heat-scroll" tabindex="0" aria-label="Сутки по маршрутам"><table id="routeHeatMatrix"></table></div>
     <h3>Записи выбранной ячейки</h3>
     <ul id="heatDetails" aria-live="polite"></ul>
+    <section class="heat-overview" aria-label="Рейтинг и динамика">
+        <div class="heat-ranking">
+            <div><h3>Топ-5 остановок</h3><ol id="heatTopStops"></ol></div>
+            <div><h3>Топ-5 маршрутов</h3><ol id="heatTopRoutes"></ol></div>
+        </div>
+        <h3>Рейсы без GPS-подтверждения</h3>
+        <p id="heatMissedStatus" role="status"></p>
+        <ul id="heatMissedTrips"></ul>
+        <h3>Динамика по месяцам</h3>
+        <p id="heatHistoryStatus" role="status"></p>
+        <div class="tablewrap" tabindex="0" aria-label="Динамика по месяцам"><table id="heatMonthTrend"></table></div>
+    </section>
+    <section id="performanceReport" aria-labelledby="performanceTitle">
+        <div class="heading"><h3 id="performanceTitle">Отчёт за сутки</h3><button type="button" class="export" id="exportPerformance" disabled>Скачать CSV</button></div>
+        <p>Все прибытия по GPS на выбранных маршрутах учитываются с начала наблюдения. Интервалы измеряются на одной остановке в одном направлении. Покрытие учитывает и расчётный график. Колонки «Вовремя», «Раньше», «Опоздали» и процент пунктуальности используют только опубликованные и локально заданные времена.</p>
+        <h4>По маршрутам</h4>
+        <div class="tablewrap" tabindex="0" aria-label="Отчёт по маршрутам"><table id="performanceByRoute"></table></div>
+    </section>
 </section>
 
             <!-- Маршруты -->
@@ -322,10 +350,6 @@
             <!-- Подвал -->
             <footer>
                 © 2026 SurgutBus · Учебный демонстрационный проект
-
-                <span>
-                    Данные условные, не являются оперативной информацией перевозчиков
-                </span>
             </footer>
 
         </main>

@@ -21,8 +21,20 @@
 - GET /api/routes/:id
 - GET /api/buses?route=32
 - GET /api/stops/:id/forecast
+- GET /api/stops/:id/schedules?route=32&date=2026-11-29
+
+Расписание по умолчанию сначала запрашивается через `getStationSchedules.php`. Если там пусто, сервер вызывает `getStationSchedulesFull.php`. Параметр `source=standard` или `source=full` позволяет проверить каждую команду отдельно. Дата по умолчанию определяется по времени Сургута. При отказе API ответ HTTP 502 содержит `upstream.status`, `upstream.reason` и `upstream.message`.
 
 Параметры `:id` и `route` принимают внутренние ID из ответов API. Карточки задержек, пунктуальности и экспорт CSV доступны в демонстрационном режиме.
+
+## Аналитика и история GPS
+
+В режиме live анализируются выбранные маршруты. Тепловые карты показывают опоздания или интервалы между наблюдаемыми прибытиями. Доступна фильтрация по месяцу, типу дня, остановке и часам.
+
+GPS-прибытия записываются в `data/analytics-history/` и восстанавливаются после перезапуска. Для размещения истории в другом каталоге задайте `ANALYTICS_HISTORY_DIR`. История начинает накапливаться после запуска мониторинга маршрута. Прогнозы в неё не записываются.
+
+- GET /api/analytics/punctuality?routes=32
+- GET /api/analytics/history?routes=32&month=2026-11&days=weekends&stop=315&from=12&to=18
 
 ## API в режиме demo
 - GET /api/health

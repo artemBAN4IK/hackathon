@@ -1,0 +1,5 @@
+[
+  {"routeId":32,"subrouteId":32,"stopId":315,"start":"06:22","end":"22:22","intervalMinutes":30},
+  {"routeId":32,"subrouteId":32,"stopId":313,"start":"06:28","end":"22:28","intervalMinutes":30},
+  {"routeId":32,"subrouteId":32,"stopId":321,"start":"06:40","end":"22:40","intervalMinutes":30}
+]
