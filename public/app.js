@@ -6,7 +6,7 @@ async function load(){
  txt("activeBuses",st.activeBuses);txt("averageDelay",st.averageDelay);txt("punctuality",st.punctuality);txt("delayedRoutes",st.delayedRoutes);
  txt("heroBuses",st.activeBuses);txt("heroDelay",`±${st.averageDelay} мин`);txt("heroPunctuality",st.punctuality+"%");txt("alertCount",alerts.length);
  $("alertsList").innerHTML=alerts.map(a=>`<div class="alert"><i class="alertdot ${a.severity}"></i><div class="alertcontent"><div class="alerttitle"><span>${a.title}</span><b>+${a.delay} мин</b></div><p>${a.message}</p></div></div>`).join("")||'<p class="muted">Отклонений нет</p>';
- $("routesList").innerHTML=[...routes].sort((a,b)=>b.punctuality-a.punctuality).map((r,i)=>`<div class="routeitem"><span>${i+1}</span><i class="dot" style="background:${r.color}"></i><span>№${r.id}</span><div class="bar"><span style="width:${r.punctuality}%"></span></div><b class="percent">${r.punctuality}%</b></div>`).join("");
+ $("routesList").innerHTML=routes.map((r,i)=>`<div class="routeitem"><span>${i+1}</span><i class="dot" style="background:${r.color}"></i><span>№${r.id}</span><div class="bar"><span style="width:${r.punctuality}%"></span></div><b class="percent">${r.punctuality}%</b></div>`).join("");
  $("routeTable").innerHTML=routes.map(r=>`<tr><td><b>${r.name}</b></td><td>${r.delay?`+${r.delay} мин`:"0 мин"}</td><td>${r.punctuality}%</td><td><span class="status ${r.delay>=5?"late":""}">${r.status}</span></td></tr>`).join("");
  const peak=Math.max(...series.map(x=>x.delay));txt("chartPeak",peak+" мин");
  $("delayChart").innerHTML=series.map(x=>`<div class="chartcol" title="${x.time}: ${x.delay} мин"><div class="chartbar" style="height:${Math.max(4,x.delay/peak*110)}px"></div><small>${x.time}</small></div>`).join("");
@@ -27,7 +27,7 @@ function drawMap(buses, stops) {
  for (const bus of buses.filter(mapCoordinates)) {
   const content = document.createElement("div");
   content.textContent = `Автобус ${bus.id} · Маршрут №${bus.route} · Задержка: +${bus.delay} мин`;
-  demoMarkers.push(map.marker(bus, content, { label: `Автобус ${bus.id}` }));
+  demoMarkers.push(map.marker(bus, content, { label: `Автобус ${bus.id}, маршрут №${bus.route}`, routeNumber: bus.route }));
  }
  for (const stop of stops.filter(mapCoordinates)) {
   const content = document.createElement("div");
@@ -64,7 +64,7 @@ async function start() {
  const {mode} = await api("/api/health");
  document.body.dataset.mode = mode;
  showPage();
- if (mode === "live") return loadLive();
+ if (mode === "live") return Promise.all([loadLive(), loadPunctuality()]);
  $("searchInput").addEventListener("input",async e=>{let q=e.target.value.trim();let r=await api("/api/routes?search="+encodeURIComponent(q));$("routeTable").innerHTML=r.map(x=>`<tr><td>${x.name}</td><td>+${x.delay} мин</td><td>${x.punctuality}%</td><td>${x.status}</td></tr>`).join("");});
  return load();
 }

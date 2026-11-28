@@ -24,10 +24,27 @@ async function loadLive() {
         routes = await api("/api/routes");
     } catch {
         hint.textContent = "Маршруты недоступны. Обновите страницу, чтобы повторить запрос.";
+        stopMessage("Список маршрутов недоступен. Обновите страницу, чтобы повторить запрос.");
         return;
     }
     const liveMap = createTransportMap();
     let stopMarkers = [], busMarkers = [], selection, poll;
+    const minutesFormat = new Intl.NumberFormat("ru-RU", { style: "unit", unit: "minute", unitDisplay: "long" });
+    const routeOrder = new Intl.Collator("ru", { numeric: true });
+    const inlineForecast = document.createElement("div");
+    inlineForecast.className = "stop-inline-forecast";
+    inlineForecast.hidden = true;
+    $("stopsPanel").querySelector(".heading").after(inlineForecast);
+    let selectedInlineButton;
+
+    function closeInlineForecast() {
+        selectedInlineButton?.closest("tr").classList.remove("stop-selected");
+        selectedInlineButton?.setAttribute("aria-expanded", "false");
+        selectedInlineButton = undefined;
+        inlineForecast.hidden = true;
+        inlineForecast.replaceChildren();
+    }
+    window.addEventListener("hashchange", closeInlineForecast);
 
     function stopMessage(message) {
         const row = document.createElement("tr");
@@ -43,50 +60,107 @@ async function loadLive() {
         row.insertCell().textContent = `№${route.number}`;
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "export";
-        button.textContent = "На карте";
+        button.className = "export stop-action";
+        button.textContent = "Показать прогноз";
+        button.setAttribute("aria-label", `Показать прогноз для остановки «${stop.name}»`);
+        button.setAttribute("aria-expanded", "false");
+        const markerPopup = marker?.getPopup();
+        markerPopup?.on("open", () => {
+            closeInlineForecast();
+            row.classList.add("stop-selected");
+            button.setAttribute("aria-expanded", "true");
+        });
+        markerPopup?.on("close", () => {
+            row.classList.remove("stop-selected");
+            button.setAttribute("aria-expanded", "false");
+        });
         button.addEventListener("click", () => {
+            if (!marker) {
+                if (selectedInlineButton === button) {
+                    closeInlineForecast();
+                    return;
+                }
+                closeInlineForecast();
+                selectedInlineButton = button;
+                row.classList.add("stop-selected");
+                button.setAttribute("aria-expanded", "true");
+                const { popup, onOpen } = stopForecast(stop);
+                inlineForecast.replaceChildren(popup);
+                inlineForecast.hidden = false;
+                inlineForecast.scrollIntoView({ block: "nearest" });
+                onOpen();
+                return;
+            }
             if (!marker.getPopup().isOpen()) marker.togglePopup();
             $("mapSection").scrollIntoView({ block: "start" });
         });
         row.insertCell().append(button);
     }
 
-    function addStop(stop) {
+    function stopForecast(stop) {
         const popup = document.createElement("div");
+        popup.className = "stop-forecast";
         const title = document.createElement("strong");
         title.textContent = stop.name;
         const forecast = document.createElement("div");
+        forecast.className = "stop-arrivals";
+        forecast.setAttribute("aria-live", "polite");
         popup.append(title, forecast);
         const onOpen = async () => {
             forecast.textContent = "Загрузка прогноза…";
             try {
                 const arrivals = await api(`/api/stops/${stop.id}/forecast`);
-                const rows = arrivals.filter(item => Number.isFinite(item.arrivalTimeInSec));
-                forecast.replaceChildren();
-                for (const item of rows.sort((a, b) => a.arrivalTimeInSec - b.arrivalTimeInSec).slice(0, 6)) {
-                    const row = document.createElement("div");
-                    row.textContent = `№${item.routeNumber} · ${Math.max(0, Math.ceil(item.arrivalTimeInSec / 60))} мин${item.whereGo ? " · " + item.whereGo : ""}`;
-                    forecast.append(row);
+                const groups = new Map();
+                const arrivalsByTime = arrivals.filter(item => item.routeNumber != null && Number.isFinite(item.arrivalTimeInSec))
+                    .sort((a, b) => a.arrivalTimeInSec - b.arrivalTimeInSec).slice(0, 6);
+                for (const item of arrivalsByTime) {
+                    const number = String(item.routeNumber);
+                    if (!groups.has(number)) groups.set(number, []);
+                    groups.get(number).push(item);
                 }
-                if (!rows.length) forecast.textContent = "Сейчас нет прогнозов.";
+                if (!groups.size) {
+                    forecast.textContent = "Сейчас нет прогнозов.";
+                    return;
+                }
+                const list = document.createElement("ul");
+                list.className = "stop-arrival-routes";
+                for (const number of [...groups.keys()].sort(routeOrder.compare)) {
+                    const row = document.createElement("li");
+                    const badge = document.createElement("span");
+                    badge.className = "stop-route-number";
+                    badge.textContent = `№${number}`;
+                    const times = document.createElement("span");
+                    times.className = "stop-arrival-times";
+                    for (const item of groups.get(number)) {
+                        const time = document.createElement("span");
+                        time.textContent = minutesFormat.format(Math.max(0, Math.ceil(item.arrivalTimeInSec / 60)));
+                        if (item.whereGo) {
+                            time.title = `В сторону «${item.whereGo}»`;
+                            time.setAttribute("aria-label", `${time.textContent}, ${time.title}`);
+                        }
+                        times.append(time);
+                    }
+                    row.append(badge, times);
+                    list.append(row);
+                }
+                forecast.replaceChildren(list);
             } catch {
                 forecast.textContent = "Прогноз недоступен.";
             }
         };
-        return liveMap.marker(stop, popup, { label: stop.name, color: "#067650", onOpen });
+        return { popup, onOpen };
     }
 
     async function selectRoute(route) {
-        if (!liveMap) return;
         clearTimeout(poll);
+        closeInlineForecast();
         const active = { id: route.id };
         selection = active;
         stopMarkers.forEach(marker => marker.remove());
         busMarkers.forEach(marker => marker.remove());
         stopMarkers = [];
         busMarkers = [];
-        liveMap.setRoutes([]);
+        liveMap?.setRoutes([]);
         renderRoutes();
         hint.textContent = `Загрузка маршрута №${route.number}…`;
         stopMessage("Загрузка остановок…");
@@ -105,22 +179,30 @@ async function loadLive() {
                     lines.push(line);
                     positions.push(...line);
                 }
-                for (const stop of (subroute.stations ?? []).filter(mapCoordinates)) {
+                for (const stop of subroute.stations ?? []) {
                     if (seen.has(stop.id)) continue;
                     seen.add(stop.id);
-                    const marker = addStop(stop);
-                    stopMarkers.push(marker);
+                    let marker;
+                    if (liveMap && mapCoordinates(stop)) {
+                        const { popup, onOpen } = stopForecast(stop);
+                        marker = liveMap.marker(stop, popup, { label: stop.name, color: "#067650", onOpen });
+                        stopMarkers.push(marker);
+                        positions.push(mapPosition(stop));
+                    }
                     addStopRow(stop, route, marker);
-                    positions.push(mapPosition(stop));
                 }
             }
-            liveMap.setRoutes(lines);
-            if (!seen.size) stopMessage("Для этого маршрута нет остановок на карте.");
+            liveMap?.setRoutes(lines);
+            if (!seen.size) stopMessage("API не вернул остановки для этого маршрута.");
             geometryAvailable = positions.length > 0;
-            liveMap.fit(positions);
+            liveMap?.fit(positions);
         } catch {
             if (selection !== active) return;
             stopMessage("Остановки маршрута недоступны.");
+        }
+        if (!liveMap) {
+            hint.textContent = `Маршрут №${route.number} · остановки и прогнозы доступны в списке.`;
+            return;
         }
         const label = `Маршрут №${route.number}${geometryAvailable ? "" : " · схема недоступна"}`;
         let lastUpdate;
@@ -134,7 +216,7 @@ async function loadLive() {
                 for (const bus of positions) {
                     const title = document.createElement("span");
                     title.textContent = `Автобус №${route.number}${bus.gosNum ? " · " + bus.gosNum : ""}`;
-                    busMarkers.push(liveMap.marker(bus, title, { label: title.textContent }));
+                    busMarkers.push(liveMap.marker(bus, title, { label: title.textContent, routeNumber: route.number }));
                 }
                 lastUpdate = new Date().toLocaleTimeString("ru-RU");
                 hint.textContent = `${label} · автобусов на карте: ${positions.length} · обновлено в ${lastUpdate}`;
@@ -157,10 +239,10 @@ async function loadLive() {
             button.type = "button";
             button.className = "export";
             button.textContent = `№${route.number}`;
-            button.disabled = !liveMap;
             button.setAttribute("aria-pressed", String(selection?.id === route.id));
             button.onclick = () => {
-                if (location.hash !== "#mapSection") location.hash = "#mapSection";
+                const target = liveMap ? "#mapSection" : "#stops";
+                if (location.hash !== target) location.hash = target;
                 selectRoute(route);
             };
             row.insertCell().append(button);
@@ -181,7 +263,7 @@ async function loadLive() {
 
     $("searchInput").addEventListener("input", renderRoutes);
     renderRoutes();
-    stopMessage(liveMap ? "Выберите маршрут в списке." : "Карта недоступна.");
+    stopMessage(routes.length ? "Выберите маршрут в списке." : "Маршруты не найдены.");
     hint.textContent = routes.length ? "Выберите маршрут в списке." : "Маршруты не найдены.";
-    if (liveMap && routes.length) await selectRoute(routes[0]);
+    if (routes.length) await selectRoute(routes[0]);
 }

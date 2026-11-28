@@ -15,6 +15,10 @@ function createTransportMap() {
             container,
             center: [73.405, 61.254],
             zoom: 12,
+            locale: {
+                "FullscreenControl.Enter": "Развернуть карту",
+                "FullscreenControl.Exit": "Свернуть карту"
+            },
             style: {
                 version: 8,
                 sources: {
@@ -38,8 +42,11 @@ function createTransportMap() {
         return null;
     }
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
+    map.addControl(new maplibregl.FullscreenControl(), "top-right");
     map.once("load", () => map.getSource("routes").setData(routes));
     let pendingBounds;
+    let activePopup;
+    window.addEventListener("hashchange", () => activePopup?.remove());
     new ResizeObserver(() => {
         if (!container.clientWidth || !container.clientHeight) return;
         map.resize();
@@ -69,15 +76,23 @@ function createTransportMap() {
             }
             map.fitBounds(bounds, { padding: 28, maxZoom: 16, duration: 0 });
         },
-        marker(point, content, { label, color, onOpen } = {}) {
+        marker(point, content, { label, color, onOpen, routeNumber } = {}) {
             const element = document.createElement("button");
             element.type = "button";
             element.setAttribute("aria-label", label);
             element.className = color ? "stopmarker" : "busmarker";
             if (color) element.style.color = color;
-            else element.textContent = "▣";
+            else element.textContent = routeNumber ?? "—";
             const popup = new maplibregl.Popup({ offset: 15 }).setDOMContent(content);
-            if (onOpen) popup.on("open", onOpen);
+            popup.on("open", () => {
+                const previous = activePopup;
+                activePopup = popup;
+                if (previous !== popup) previous?.remove();
+                onOpen?.();
+            });
+            popup.on("close", () => {
+                if (activePopup === popup) activePopup = undefined;
+            });
             return new maplibregl.Marker({ element })
                 .setLngLat(mapPosition(point))
                 .setPopup(popup)

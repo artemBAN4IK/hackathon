@@ -272,7 +272,19 @@
             <section data-page="stops" id="stops" class="stopsgrid"><article class="panel" id="stopHeatmap"><div class="heading"><div><small>ГЕОАНАЛИТИКА</small><h2>Проблемные остановки</h2></div><b class="green">▦</b></div><div id="heatmapList"></div><div class="heatlegend">🟢 Низкая　🟠 Средняя　🔴 Высокая</div></article>
 <article class="panel tablepanel" id="stopsPanel"><div class="heading"><h2 id="stopsTitle">Все остановки</h2><a id="chooseRoute" class="more" href="#routes" hidden>Выбрать маршрут →</a></div>
 <div class="tablewrap"><table><thead><tr><th>Остановка</th><th>Маршрут</th><th id="stopDetailHeading">Задержка</th></tr></thead><tbody id="stopsTable"></tbody></table></div></article></section>
-<section class="panel" id="liveAnalytics" data-page="analytics" hidden><h2>Аналитика</h2><p>Статистика задержек и пунктуальности доступна в демонстрационном режиме.</p></section>
+<section class="panel" id="liveAnalytics" data-page="analytics" hidden>
+    <h2>Тепловые карты</h2>
+    <label for="heatRoutes">Маршруты (до трёх)</label>
+    <select id="heatRoutes" multiple size="4"></select>
+    <p id="heatStatus" role="status">Загрузка маршрутов…</p>
+    <p>Цвет показывает наибольшее опоздание за час. «~» означает прогноз. Фактическое прибытие определяется по GPS. Допуск для прибытия вовремя — одна минута.</p>
+    <h3>Сутки × остановки</h3>
+    <div class="heat-scroll" tabindex="0" aria-label="Сутки по остановкам"><table id="stopHeatMatrix"></table></div>
+    <h3>Сутки × маршруты</h3>
+    <div class="heat-scroll" tabindex="0" aria-label="Сутки по маршрутам"><table id="routeHeatMatrix"></table></div>
+    <h3>Записи выбранной ячейки</h3>
+    <ul id="heatDetails" aria-live="polite"></ul>
+</section>
 
             <!-- Маршруты -->
             <section class="panel tablepanel page"
@@ -323,7 +335,7 @@
     <script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
 
     <!-- Основной JavaScript -->
-    <script src="map.js"></script><script src="live.js"></script><script src="app.js"></script>
+    <script src="map.js"></script><script src="live.js"></script><script src="punctuality.js"></script><script src="app.js"></script>
 
 </body>
 </html>

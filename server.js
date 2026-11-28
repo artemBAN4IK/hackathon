@@ -1,7 +1,14 @@
 const express=require("express"),fs=require("fs"),path=require("path");
 const app=express(),PORT=process.env.PORT||3000,DB=path.join(__dirname,"data","db.json");
 app.use(express.json());app.use(express.static(path.join(__dirname,"public")));
-const read=()=>JSON.parse(fs.readFileSync(DB,"utf8"));
+const compareRoutes = require("./route-order");
+const read = () => {
+    const data = JSON.parse(fs.readFileSync(DB, "utf8"));
+    data.routes.sort(compareRoutes);
+    const order = new Map(data.routes.map((route, index) => [route.id, index]));
+    data.stops.sort((a, b) => (order.get(a.route) ?? Infinity) - (order.get(b.route) ?? Infinity));
+    return data;
+};
 const mode = process.env.TRANSPORT_SOURCE || "live";
 if (!["live", "demo"].includes(mode)) throw new Error("TRANSPORT_SOURCE must be live or demo");
 app.get("/api/health",(q,s)=>s.json({ok:true,service:"SurgutBus API",mode}));
