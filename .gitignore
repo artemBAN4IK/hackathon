@@ -1,5 +1,0 @@
-# Локальный результат проверки через туннель VS Code.
-/RESULT.txt
-.env
-.env.*
-!.env.example
