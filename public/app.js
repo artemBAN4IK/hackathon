@@ -39,7 +39,7 @@ function drawMap(buses, stops) {
 $("exportBtn").onclick=()=>location.href="/api/export.csv";
 document.querySelectorAll(".switch button").forEach(b=>b.onclick=()=>{document.querySelectorAll(".switch button").forEach(x=>x.classList.remove("selected"));b.classList.add("selected")});
 $("currentDate").textContent=new Date().toLocaleDateString("ru-RU");
-const pageTitles = { overview: "аналитика транспорта", routes: "маршруты", stops: "остановки", analytics: "аналитика" };
+const pageTitles = { overview: "аналитика транспорта", routes: "маршруты", stops: "остановки", search: "поиск остановок", analytics: "аналитика" };
 function showPage() {
  const hash = location.hash.slice(1);
  const page = Object.hasOwn(pageTitles, hash) ? hash : "overview";
@@ -60,9 +60,46 @@ function showPage() {
 window.addEventListener("hashchange", showPage);
 $("searchInput").addEventListener("input", () => { if (location.hash !== "#routes") location.hash = "#routes"; });
 showPage();
+function initStopSearch() {
+ const input = $("stopSearchInput");
+ const results = $("stopSearchResults");
+ const status = $("stopSearchStatus");
+ const normalize = value => String(value ?? "").trim().toLocaleLowerCase("ru").replaceAll("ё", "е");
+ let stations, pending;
+ function render() {
+  if (!stations) return;
+  const query = normalize(input.value);
+  const matches = stations.filter(stop => normalize(stop.name).includes(query))
+   .sort((a,b) => a.name.localeCompare(b.name,"ru"));
+  results.replaceChildren();
+  for (const stop of matches) {
+   const row = results.insertRow();
+   row.insertCell().textContent = stop.name;
+   row.insertCell().textContent = String(stop.description ?? "").trim() || "—";
+  }
+  status.textContent = matches.length ? `Найдено: ${matches.length}` : "Остановки не найдены.";
+ }
+ async function loadWhenVisible() {
+  if (location.hash !== "#search" || stations || pending) return;
+  status.textContent = "Загрузка остановок…";
+  pending = true;
+  try {
+   stations = await api("/api/stops");
+   render();
+  } catch {
+   status.textContent = "Не удалось загрузить остановки. Повторите поиск.";
+  } finally {
+   pending = false;
+  }
+ }
+ input.addEventListener("input", () => { render(); loadWhenVisible(); });
+ window.addEventListener("hashchange", loadWhenVisible);
+ loadWhenVisible();
+}
 async function start() {
  const {mode} = await api("/api/health");
  document.body.dataset.mode = mode;
+ initStopSearch();
  showPage();
  if (mode === "live") return Promise.all([loadLive(), loadPunctuality()]);
  $("searchInput").addEventListener("input",async e=>{let q=e.target.value.trim();let r=await api("/api/routes?search="+encodeURIComponent(q));$("routeTable").innerHTML=r.map(x=>`<tr><td>${x.name}</td><td>+${x.delay} мин</td><td>${x.punctuality}%</td><td>${x.status}</td></tr>`).join("");});

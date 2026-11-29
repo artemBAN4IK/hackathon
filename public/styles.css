@@ -1434,3 +1434,9 @@ body[data-mode="live"] .stopsgrid { grid-template-columns: minmax(0, 1fr); }
 .heat-ranking { display: grid; grid-template-columns: repeat(auto-fit,minmax(230px,1fr)); gap: 16px; }
 .heat-ranking li { margin-bottom: 7px; }
 .heat-overview { margin-top: 20px; }
+
+.route-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 15px; }
+.route-controls[hidden] { display: none; }
+.route-controls select, .filter-input { padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--map-bg); color: var(--text); }
+.filter-input { display: block; margin-top: 7px; width: min(100%, 380px); }
+#routeTable button[aria-pressed="true"] { background: var(--green); color: var(--bg); }

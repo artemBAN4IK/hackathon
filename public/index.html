@@ -44,6 +44,7 @@
                 <a href="#overview" class="active">⌂　Главная</a>
                 <a href="#routes">↗　Маршруты</a>
                 <a href="#stops">◎　Остановки</a>
+                <a href="#search">⌕　Поиск</a>
                 <a href="#analytics">⌁　Аналитика</a>
             </nav>
 
@@ -314,6 +315,15 @@
     </section>
 </section>
 
+            <section class="panel" id="stopSearch" data-page="search" hidden>
+                <div class="heading"><h2>Поиск остановок</h2></div>
+                <label for="stopSearchInput">Название остановки</label>
+                <input id="stopSearchInput" class="filter-input" type="search" placeholder="Например, ЖБИ">
+                <p id="stopSearchStatus" role="status"></p>
+                <div class="tablewrap">
+                    <table><thead><tr><th>Остановка</th><th>Направление</th></tr></thead><tbody id="stopSearchResults"></tbody></table>
+                </div>
+            </section>
             <!-- Маршруты -->
             <section class="panel tablepanel page"
                      data-page="routes" id="routes">
@@ -331,6 +341,14 @@
                     </button>
                 </div>
 
+                <div id="routeControls" class="route-controls" hidden>
+                    <label>Сортировка <select id="routeSort">
+                        <option value="ascending">По номеру ↑</option><option value="descending">По номеру ↓</option>
+                    </select></label>
+                    <span id="routeSelectionStatus" role="status"></span>
+                    <button id="clearRoutes" type="button" class="export">Сбросить выбор</button>
+                    <button id="routeMapButton" type="button" class="export">К карте</button>
+                </div>
                 <div class="tablewrap">
                     <table>
                         <thead>

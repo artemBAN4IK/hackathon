@@ -11,6 +11,8 @@ const serviceDate = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Asia/Yekaterinburg", year: "numeric", month: "2-digit", day: "2-digit"
 });
 
+const normalizeStopName = value => String(value ?? "").trim().toLocaleLowerCase("ru").replaceAll("ё", "е");
+
 function transportRouter() {
     const router = express.Router();
     const baseUrl = process.env.SMART_TRANSPORT_BASE_URL;
@@ -142,12 +144,31 @@ function transportRouter() {
     }
     endpoint("/routes/:id", req => getRoute(Number(req.params.id)));
     router.get("/buses", (req, res, next) => {
-        if (!id(req.query.route)) return res.status(400).json({ error: "Укажите ID маршрута" });
+        const raw = req.query.routes ?? req.query.route;
+        const ids = typeof raw === "string" ? raw.split(",") : [];
+        if (!ids.length || ids.length > 100 || !ids.every(id)) {
+            return res.status(400).json({ error: "Укажите ID маршрутов через запятую" });
+        }
+        req.busRoutes = [...new Set(ids)].join(",");
         next();
     });
     endpoint("/buses", async req => {
-        const data = await call("getVehiclesAnimation.php", { rids: String(req.query.route) });
+        const data = await call("getVehiclesAnimation.php", { rids: req.busRoutes });
         return list(data?.anims ?? data);
+    });
+    let stopCatalog;
+    let stopCatalogExpires = 0;
+    let stopCatalogRequest;
+    endpoint("/stops", async req => {
+        if (Date.now() >= stopCatalogExpires) {
+            stopCatalogRequest ??= call("getStations.php", {}).then(data => {
+                stopCatalog = list(data);
+                stopCatalogExpires = Date.now() + 300000;
+            }).finally(() => { stopCatalogRequest = undefined; });
+            await stopCatalogRequest;
+        }
+        const query = normalizeStopName(req.query.search);
+        return stopCatalog.filter(stop => normalizeStopName(stop.name).includes(query));
     });
     endpoint("/stops/:id/forecast", async req => {
         return list(await call("getStationForecasts.php", { sid: Number(req.params.id) }));

@@ -18,6 +18,10 @@ async function loadLive() {
     });
     routeHeaders[3].remove();
 
+    $("mapSection").dataset.page = "overview stops routes";
+    $("routeControls").hidden = false;
+    showPage();
+
     const hint = document.querySelector(".map-panel .hint");
     hint.setAttribute("role", "status");
     hint.textContent = "Загрузка маршрутов…";
@@ -30,7 +34,19 @@ async function loadLive() {
         return;
     }
     const liveMap = createTransportMap();
-    let stopMarkers = [], busMarkers = [], selection, poll;
+    let stopMarkers = [], selection, focus, poll;
+    const busMarkers = new Map();
+    const selected = new Map();
+    const routeDetails = new Map();
+    const selectionStatus = $("routeSelectionStatus");
+    const buttons = new Map();
+    $("routeMapButton").hidden = !liveMap;
+    $("routeMapButton").onclick = () => $("mapSection").scrollIntoView({ block: "start" });
+    $("clearRoutes").onclick = () => {
+        selected.clear();
+        updateSelection();
+    };
+    $("routeSort").addEventListener("change", renderRoutes);
     const minutesFormat = new Intl.NumberFormat("ru-RU", { style: "unit", unit: "minute", unitDisplay: "long" });
     const routeOrder = new Intl.Collator("ru", { numeric: true });
     const inlineForecast = document.createElement("div");
@@ -153,33 +169,39 @@ async function loadLive() {
         return { popup, onOpen };
     }
 
-    async function selectRoute(route) {
-        clearTimeout(poll);
+    function clearGeometry() {
         closeInlineForecast();
-        const active = { id: route.id };
-        selection = active;
         stopMarkers.forEach(marker => marker.remove());
-        busMarkers.forEach(marker => marker.remove());
         stopMarkers = [];
-        busMarkers = [];
         liveMap?.setRoutes([]);
-        renderRoutes();
-        hint.textContent = `Загрузка маршрута №${route.number}…`;
+    }
+
+    async function showGeometry(route, subrouteId = null) {
+        const current = { route, subrouteId };
+        focus = current;
+        clearGeometry();
         stopMessage("Загрузка остановок…");
-        let geometryAvailable = false;
         try {
-            const detail = await api(`/api/routes/${route.id}`);
-            if (selection !== active) return;
+            if (!routeDetails.has(route.id)) {
+                const request = api(`/api/routes/${route.id}`).catch(error => {
+                    routeDetails.delete(route.id);
+                    throw error;
+                });
+                routeDetails.set(route.id, request);
+            }
+            const detail = await routeDetails.get(route.id);
+            if (focus !== current) return;
+            const subroutes = detail?.subroutes ?? [];
+            const direction = subroutes.find(subroute => Number(subroute.id) === Number(subrouteId));
             const seen = new Set();
             const lines = [];
             const positions = [];
             $("stopsTable").replaceChildren();
-            for (const subroute of detail?.subroutes ?? []) {
-                const points = (subroute.points ?? []).filter(mapCoordinates);
+            for (const subroute of direction ? [direction] : subroutes) {
+                const points = (subroute.points ?? []).filter(mapCoordinates).map(mapPosition);
                 if (points.length > 1) {
-                    const line = points.map(mapPosition);
-                    lines.push(line);
-                    positions.push(...line);
+                    lines.push(points);
+                    positions.push(...points);
                 }
                 for (const stop of subroute.stations ?? []) {
                     if (seen.has(stop.id)) continue;
@@ -195,57 +217,115 @@ async function loadLive() {
                 }
             }
             liveMap?.setRoutes(lines);
-            if (!seen.size) stopMessage("API не вернул остановки для этого маршрута.");
-            geometryAvailable = positions.length > 0;
             liveMap?.fit(positions);
+            if (!seen.size) stopMessage("API не вернул остановки для этого маршрута.");
         } catch {
-            if (selection !== active) return;
-            stopMessage("Остановки маршрута недоступны.");
+            if (focus === current) stopMessage("Остановки и линия маршрута недоступны.");
         }
-        if (!liveMap) {
-            hint.textContent = `Маршрут №${route.number} · остановки и прогнозы доступны в списке.`;
+    }
+
+    function updateSelection() {
+        clearTimeout(poll);
+        focus = undefined;
+        clearGeometry();
+        for (const { marker } of busMarkers.values()) marker.remove();
+        busMarkers.clear();
+        const current = { routes: new Map(selected), zoomed: false };
+        selection = current;
+        const ids = [...current.routes.keys()];
+        for (const [id, button] of buttons) button.setAttribute("aria-pressed", String(selected.has(id)));
+        selectionStatus.textContent = `Выбрано маршрутов: ${ids.length}`;
+        $("clearRoutes").disabled = !ids.length;
+        if (!ids.length) {
+            hint.textContent = "Выберите один или несколько маршрутов.";
+            stopMessage("Выберите маршрут в списке.");
             return;
         }
-        const label = `Маршрут №${route.number}${geometryAvailable ? "" : " · схема недоступна"}`;
+
+        const only = ids.length === 1 ? current.routes.get(ids[0]) : null;
+        if (only) showGeometry(only);
+        else stopMessage(liveMap ? "Выберите автобус на карте, чтобы увидеть его остановки." :
+            "Выберите один маршрут, чтобы увидеть остановки без карты.");
+        const label = only ? `Маршрут №${only.number}` : `Маршрутов: ${ids.length}`;
+        if (!liveMap) {
+            hint.textContent = only ? label + " · остановки и прогнозы доступны в списке." : "Карта недоступна.";
+            return;
+        }
+
+        const guidance = only ? "" : " · нажмите на автобус, чтобы увидеть линию";
+        hint.textContent = label + guidance;
         let lastUpdate;
         async function refreshBuses() {
             try {
-                const buses = await api(`/api/buses?route=${route.id}`);
-                if (selection !== active) return;
-                const positions = buses.filter(mapCoordinates);
-                busMarkers.forEach(marker => marker.remove());
-                busMarkers = [];
-                for (const bus of positions) {
+                const param = only ? "route=" + ids[0] : "routes=" + ids.join(",");
+                const buses = await api("/api/buses?" + param);
+                if (selection !== current) return;
+                const visible = new Set();
+                const positions = [];
+                for (const [index, bus] of buses.entries()) {
+                    const route = current.routes.get(Number(bus.rid)) ?? (bus.rid == null ? only : null);
+                    if (!route || !mapCoordinates(bus)) continue;
+                    const key = route.id + ":" + (bus.deviceCode || bus.gosNum || bus.garageNum || index);
+                    const existing = busMarkers.get(key);
+                    visible.add(key);
+                    positions.push(mapPosition(bus));
+                    if (existing) {
+                        existing.subrouteId = bus.srid;
+                        existing.marker.setLngLat(mapPosition(bus));
+                        continue;
+                    }
                     const title = document.createElement("span");
                     title.textContent = `Автобус №${route.number}${bus.gosNum ? " · " + bus.gosNum : ""}`;
-                    busMarkers.push(liveMap.marker(bus, title, { label: title.textContent, routeNumber: route.number }));
+                    const item = { subrouteId: bus.srid };
+                    item.marker = liveMap.marker(bus, title, {
+                        label: title.textContent,
+                        routeNumber: route.number,
+                        onOpen: () => {
+                            if (!only && selection === current) showGeometry(route, item.subrouteId);
+                        }
+                    });
+                    busMarkers.set(key, item);
+                }
+                for (const [key, item] of busMarkers) {
+                    if (!visible.has(key)) {
+                        item.marker.remove();
+                        busMarkers.delete(key);
+                    }
+                }
+                if (!only && !current.zoomed && !focus && positions.length) {
+                    liveMap.fit(positions);
+                    current.zoomed = true;
                 }
                 lastUpdate = new Date().toLocaleTimeString("ru-RU");
-                hint.textContent = `${label} · автобусов на карте: ${positions.length} · обновлено в ${lastUpdate}`;
+                hint.textContent = `${label} · автобусов на карте: ${visible.size} · обновлено в ${lastUpdate}${guidance}`;
             } catch {
-                if (selection !== active) return;
+                if (selection !== current) return;
                 hint.textContent = `${label} · позиции недоступны${lastUpdate ? ", показаны данные за " + lastUpdate : ""}`;
             }
-            if (selection === active) poll = setTimeout(refreshBuses, 20000);
+            if (selection === current) poll = setTimeout(refreshBuses, 20000);
         }
-        await refreshBuses();
+        refreshBuses();
     }
 
     function renderRoutes() {
         const query = $("searchInput").value.trim().toLowerCase();
         const visible = routes.filter(route => [route.number, route.name, route.fromStation, route.toStation]
             .some(value => String(value ?? "").toLowerCase().includes(query)));
+        const multiplier = $("routeSort").value === "descending" ? -1 : 1;
+        visible.sort((a, b) => multiplier * routeOrder.compare(String(a.number), String(b.number)));
+        buttons.clear();
         const rows = visible.map(route => {
             const row = document.createElement("tr");
             const button = document.createElement("button");
             button.type = "button";
             button.className = "export";
             button.textContent = `№${route.number}`;
-            button.setAttribute("aria-pressed", String(selection?.id === route.id));
+            button.setAttribute("aria-pressed", String(selected.has(route.id)));
+            buttons.set(route.id, button);
             button.onclick = () => {
-                const target = liveMap ? "#mapSection" : "#stops";
-                if (location.hash !== target) location.hash = target;
-                selectRoute(route);
+                if (selected.has(route.id)) selected.delete(route.id);
+                else selected.set(route.id, route);
+                updateSelection();
             };
             row.insertCell().append(button);
             for (const value of [route.fromStation, route.toStation]) {
@@ -256,7 +336,7 @@ async function loadLive() {
         if (!rows.length) {
             const row = document.createElement("tr");
             const cell = row.insertCell();
-            cell.colSpan = 4;
+            cell.colSpan = 3;
             cell.textContent = "Маршруты не найдены.";
             rows.push(row);
         }
@@ -264,8 +344,7 @@ async function loadLive() {
     }
 
     $("searchInput").addEventListener("input", renderRoutes);
+    if (routes.length) selected.set(routes[0].id, routes[0]);
     renderRoutes();
-    stopMessage(routes.length ? "Выберите маршрут в списке." : "Маршруты не найдены.");
-    hint.textContent = routes.length ? "Выберите маршрут в списке." : "Маршруты не найдены.";
-    if (routes.length) await selectRoute(routes[0]);
+    updateSelection();
 }
